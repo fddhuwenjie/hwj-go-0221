@@ -135,6 +135,61 @@ func TestConcurrentSpendsDoNotOverspend(t *testing.T) {
 	}
 }
 
+func TestSpendWithSameExpiryUsesEarlierBatchFirst(t *testing.T) {
+	clock := &fakeClock{now: time.Date(2030, 6, 15, 12, 0, 0, 0, time.UTC)}
+	value := New(clock)
+	expires := clock.now.Add(24 * time.Hour)
+	if _, err := value.Credit("member", "grant-early", "campaign", 50, &expires); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := value.Credit("member", "grant-late", "campaign", 50, &expires); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := value.Spend("member", "spend-1", 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Allocation{{BatchID: "grant-early", Points: 50}}
+	if fmt.Sprint(tx.Allocations) != fmt.Sprint(want) {
+		t.Fatalf("allocations = %#v, want %#v", tx.Allocations, want)
+	}
+	tx2, err := value.Spend("member", "spend-2", 50)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want2 := []Allocation{{BatchID: "grant-late", Points: 50}}
+	if fmt.Sprint(tx2.Allocations) != fmt.Sprint(want2) {
+		t.Fatalf("allocations = %#v, want %#v", tx2.Allocations, want2)
+	}
+}
+
+func TestSpendWithSameExpiryKeepsDistinctExpiryPriority(t *testing.T) {
+	clock := &fakeClock{now: time.Date(2030, 7, 1, 0, 0, 0, 0, time.UTC)}
+	value := New(clock)
+	sooner := clock.now.Add(24 * time.Hour)
+	later := clock.now.Add(48 * time.Hour)
+	if _, err := value.Credit("member", "grant-sooner-a", "campaign", 30, &sooner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := value.Credit("member", "grant-later-a", "campaign", 30, &later); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := value.Credit("member", "grant-sooner-b", "campaign", 30, &sooner); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := value.Credit("member", "grant-later-b", "campaign", 30, &later); err != nil {
+		t.Fatal(err)
+	}
+	tx, err := value.Spend("member", "spend-1", 70)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []Allocation{{BatchID: "grant-sooner-a", Points: 30}, {BatchID: "grant-sooner-b", Points: 30}, {BatchID: "grant-later-a", Points: 10}}
+	if fmt.Sprint(tx.Allocations) != fmt.Sprint(want) {
+		t.Fatalf("allocations = %#v, want %#v", tx.Allocations, want)
+	}
+}
+
 func TestTransactionsPaginationIsStable(t *testing.T) {
 	value := New(&fakeClock{now: time.Date(2034, 1, 1, 0, 0, 0, 0, time.UTC)})
 	for i := 0; i < 4; i++ {
