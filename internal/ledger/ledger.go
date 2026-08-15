@@ -138,7 +138,7 @@ func (l *Ledger) Spend(accountID, transactionID string, points int64) (Transacti
 			return true
 		}
 		if left.ExpiresAt.Equal(*right.ExpiresAt) {
-			return left.Sequence < right.Sequence
+			return left.Sequence > right.Sequence
 		}
 		return left.ExpiresAt.Before(*right.ExpiresAt)
 	})
