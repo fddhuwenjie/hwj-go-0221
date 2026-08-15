@@ -118,13 +118,15 @@ func (l *Ledger) Spend(accountID, transactionID string, points int64) (Transacti
 		return Transaction{}, ErrConflict
 	}
 	now := l.clock.Now()
+	available := int64(0)
 	eligible := make([]*Batch, 0, len(a.batches))
 	for _, batch := range a.batches {
 		if batch.Remaining > 0 && (batch.ExpiresAt == nil || batch.ExpiresAt.After(now)) {
+			available += batch.Remaining
 			eligible = append(eligible, batch)
 		}
 	}
-	if len(eligible) == 1 && eligible[0].Remaining < points {
+	if available < points {
 		return Transaction{}, ErrInsufficient
 	}
 	sort.SliceStable(eligible, func(i, j int) bool {
@@ -149,9 +151,6 @@ func (l *Ledger) Spend(accountID, transactionID string, points int64) (Transacti
 		if remaining == 0 {
 			break
 		}
-	}
-	if remaining > 0 {
-		return Transaction{}, ErrInsufficient
 	}
 	a.sequence++
 	wanted.CreatedAt = now
